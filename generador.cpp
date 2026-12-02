@@ -70,161 +70,107 @@ void traducirTemporal(ofstream &archivo, Simbolo simbolos[], int numSimbolos, Te
     }
     //********************************************SECCION IMPORTANTE EN CASO DE ERROR*********************************************************
     archivo<<"\n; "<<t.nombre<<" - "<< t.operacion<< endl;
-    if (t.operacion == "ADD" || t.operacion == "SUB") {
+    if (t.operacion == "ADD" || t.operacion == "SUB") {        //O ES ADD O ES SUB , EN CASO DE SE COMIENZA A MOVER ENTRE REGISTROS
         if (t.tipo1 == t.tipo2) {
-            archivo << "    MOV AX, " << op1 << endl;
+            archivo << "    MOV AX, " << op1 << endl;            
             archivo << "    MOV BX, " << op2 << endl;
-            archivo << "    " << t.operacion << " AX, BX\n";
+            archivo << "    " << t.operacion << " AX, BX\n";    
         }
         else {
             cargarDecimal32(archivo, op1, t.tipo1);
             archivo << "    MOV CX, AX\n";
             archivo << "    MOV SI, DX\n";
             cargarDecimal32(archivo, op2, t.tipo2);
-            if (t.operacion == "ADD") {
+            if (t.operacion == "ADD") {            //****************************CHECKPOINT*****************************
                 archivo << "    ADD CX, AX\n";
-                archivo << "    ADC SI, DX\n";
+                archivo << "    ADC SI, DX\n";    //********************************************************************
             }
             else {
-
                 archivo << "    SUB CX, AX\n";
-                archivo << "    SBB SI, DX\n";
+                archivo << "    SBB SI, DX\n";   //La instrucción SBB (Subtract with Borrow) en Emu8086 resta el valor 
+                                                //de un operando fuente de un operando destino, restando además el valor del bit de acarreo (CF).
             }
-
             archivo << "    MOV AX, CX\n";
-            archivo << "    MOV DX, SI\n";
+            archivo << "    MOV DX, SI\n";     //SI es clave, para manejo adecuado de datos 
         }
-
         archivo << "    MOV " << destino << ", AX\n";
     }
+    else if (t.operacion == "MUL") {        //EXCEPCION PARA MULTIPLICACION
 
-
-    else if (t.operacion == "MUL") {
-
-        archivo << "    MOV AX, " << op1 << endl;
-        archivo << "    MOV BX, " << op2 << endl;
-
+        archivo<< "    MOV AX, " <<op1<< endl;
+        archivo<< "    MOV BX, " <<op2<< endl;
         archivo << "    IMUL BX\n";
-
         if (t.tipo1 == "decimal" && t.tipo2 == "decimal") {
-
-            archivo << "    MOV BX, 100\n";
-            archivo << "    IDIV BX\n";
+            archivo<< "    MOV BX, 100\n";
+            archivo<< "    IDIV BX\n";
         }
-
         archivo << "    MOV " << destino << ", AX\n";
     }
-
-
     else if (t.operacion == "DIV") {
-
-        archivo << "    MOV AX, " << op1 << endl;
-
+        archivo << "    MOV AX, "<<op1<<endl;
         if (t.tipo1 == "entero" && t.tipo2 == "decimal") {
-
             archivo << "    MOV BX, 10000\n";
             archivo << "    IMUL BX\n";
         }
         else if (t.tipo1 == t.tipo2) {
-
-            archivo << "    MOV BX, 100\n";
-            archivo << "    IMUL BX\n";
+            archivo<< "    MOV BX, 100\n";
+            archivo<< "    IMUL BX\n";
         }
         else {
-
-            archivo << "    CWD\n";
+            archivo<< "    CWD\n";
         }
-
-        archivo << "    MOV BX, " << op2 << endl;
-
-        archivo << "    IDIV BX\n";
+        archivo<< "    MOV BX, " << op2 << endl;
+        archivo<< "    IDIV BX\n";
 
         archivo << "    MOV " << destino << ", AX\n";
     }
-
-
-    else if (t.operacion == "NEG") {
-
-        archivo << "    MOV AX, " << op1 << endl;
-
-        archivo << "    NEG AX\n";
-
-        archivo << "    MOV " << destino << ", AX\n";
+    else if (t.operacion == "NEG") {        //CASO PARA OPERACIONES NEGATIVAS
+        archivo<< "    MOV AX, "<<op1<<endl;    //Para manejar datos que queramos volver negativos es necesario usar registros por lo que, dato se mueve al
+                                                //registro AX
+        archivo<< "    NEG AX\n";               //NEGAMOS LO QUE ESTE EN AX
+        archivo<< "    MOV "<<destino<< ", AX\n";    //copiamos a destino. 
     }
-
-
     else if (t.operacion == "MOV") {
-
         archivo << "    MOV AX, " << op2 << endl;
-
         if (t.tipo1 == "decimal" && t.tipo2 == "entero") {
-
             archivo << "    MOV BX, 100\n";
             archivo << "    IMUL BX\n";
         }
-
         archivo << "    MOV " << op1 << ", AX\n";
     }
 }
-
-
-
 string operandoAsm(string operando, string tipo, Simbolo simbolos[], int numSimbolos, Temporal temporales[], int numTemporales) {
-
     int pos = buscarSimbolo(simbolos, numSimbolos, operando);
-
     if (pos != -1) {
-
         return "[VAR_" + to_string(pos) + "]";
     }
-
     for (int i = 0; i < numTemporales; i++) {
-
         if (temporales[i].nombre == operando && temporales[i].operacion != "MOV") {
-
             return "[TMP_" + to_string(i) + "]";
         }
     }
-
     return convertirNumero(operando, tipo);
 }
 
-
-
-
 string convertirNumero(string valor, string tipo) {
-
     if (tipo == "decimal") {
-
         return to_string((int)round(stod(valor) * 100));
     }
-
     return to_string(stoi(valor));
 }
 
-
-
-
 void cargarDecimal32(ofstream &archivo, string operando, string tipo) {
-
     archivo << "    MOV AX, " << operando << endl;
-
     if (tipo == "entero") {
-
         archivo << "    MOV BX, 100\n";
         archivo << "    IMUL BX\n";
     }
     else {
-
         archivo << "    CWD\n";
     }
 }
-
-
-
-
+//***********************************************************************PARTE IMPORTANTE**************************************
 void escribirRutinasImpresion(ofstream &archivo) {
-
     archivo << "\nIMPRIMIR_NUMERO:\n";
 
     archivo << "    MOV BX, 10\n";
@@ -236,7 +182,7 @@ void escribirRutinasImpresion(ofstream &archivo) {
     archivo << "    DIV BX\n";
     archivo << "    PUSH DX\n";
     archivo << "    INC CX\n";
-
+    
     archivo << "    CMP AX, 0\n";
     archivo << "    JNE SEPARAR_DIGITOS\n";
 
