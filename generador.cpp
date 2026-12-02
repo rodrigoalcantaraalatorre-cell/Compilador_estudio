@@ -1,0 +1,379 @@
+#include "estructuras.h"
+#include <cmath>
+
+bool generarEnsamblador(Simbolo simbolos[], int numSimbolos, Temporal temporales[], int numTemporales, string resultado, string tipoResultado) {
+
+    if (resultado.empty()) {
+
+        return false;
+    }
+
+    ofstream archivo("salida.txt");
+
+    if (!archivo) {
+
+        cout << "Error al crear salida.txt\n";
+
+        return false;
+    }
+
+    archivo << "ORG 100H\n\n";
+    archivo << "PUSH CS\n";
+    archivo << "POP DS\n";
+
+    for (int i = 0; i < numTemporales; i++) {
+
+        traducirTemporal(archivo, simbolos, numSimbolos, temporales, numTemporales, i);
+    }
+
+    string valor = operandoAsm(resultado, tipoResultado, simbolos, numSimbolos, temporales, numTemporales);
+
+    archivo << "\n; RESULTADO FINAL\n";
+
+    archivo << "    MOV AX, " << valor << endl;
+    archivo << "    MOV [RESULTADO_FINAL], AX\n";
+
+    archivo << "    MOV AH, 09H\n";
+    archivo << "    MOV DX, OFFSET MSG_RESULTADO\n";
+    archivo << "    INT 21H\n";
+
+    archivo << "    MOV AX, [RESULTADO_FINAL]\n";
+
+    if (tipoResultado == "entero") {
+
+        archivo << "    CALL IMPRIMIR_ENTERO\n";
+    }
+    else {
+
+        archivo << "    CALL IMPRIMIR_DECIMAL\n";
+    }
+
+    archivo << "    MOV AH, 02H\n";
+    archivo << "    MOV DL, 13\n";
+    archivo << "    INT 21H\n";
+
+    archivo << "    MOV AH, 02H\n";
+    archivo << "    MOV DL, 10\n";
+    archivo << "    INT 21H\n";
+
+    archivo << "\nFIN_OK:\n";
+
+    archivo << "    MOV AX, 4C00H\n";
+    archivo << "    INT 21H\n";
+
+    escribirRutinasImpresion(archivo);
+
+    archivo << "\nMSG_RESULTADO DB 'Resultado: ','$'\n";
+
+    declararVariablesAsm(archivo, simbolos, numSimbolos, temporales, numTemporales);
+
+    archivo << "\nEND\n";
+
+    archivo.close();
+
+    return archivo.good();
+}
+
+
+
+
+void traducirTemporal(ofstream &archivo, Simbolo simbolos[], int numSimbolos, Temporal temporales[], int numTemporales, int i) {
+
+    Temporal t = temporales[i];
+
+    string destino = "[TMP_" + to_string(i) + "]";
+
+    string op1 = operandoAsm(t.operando1, t.tipo1, simbolos, numSimbolos, temporales, numTemporales);
+
+    string op2 = "";
+
+    if (!t.operando2.empty()) {
+
+        op2 = operandoAsm(t.operando2, t.tipo2, simbolos, numSimbolos, temporales, numTemporales);
+    }
+
+    archivo << "\n; " << t.nombre << " - " << t.operacion << endl;
+
+
+    if (t.operacion == "ADD" || t.operacion == "SUB") {
+
+        if (t.tipo1 == t.tipo2) {
+
+            archivo << "    MOV AX, " << op1 << endl;
+            archivo << "    MOV BX, " << op2 << endl;
+
+            archivo << "    " << t.operacion << " AX, BX\n";
+        }
+        else {
+
+            cargarDecimal32(archivo, op1, t.tipo1);
+
+            archivo << "    MOV CX, AX\n";
+            archivo << "    MOV SI, DX\n";
+
+            cargarDecimal32(archivo, op2, t.tipo2);
+
+            if (t.operacion == "ADD") {
+
+                archivo << "    ADD CX, AX\n";
+                archivo << "    ADC SI, DX\n";
+            }
+            else {
+
+                archivo << "    SUB CX, AX\n";
+                archivo << "    SBB SI, DX\n";
+            }
+
+            archivo << "    MOV AX, CX\n";
+            archivo << "    MOV DX, SI\n";
+        }
+
+        archivo << "    MOV " << destino << ", AX\n";
+    }
+
+
+    else if (t.operacion == "MUL") {
+
+        archivo << "    MOV AX, " << op1 << endl;
+        archivo << "    MOV BX, " << op2 << endl;
+
+        archivo << "    IMUL BX\n";
+
+        if (t.tipo1 == "decimal" && t.tipo2 == "decimal") {
+
+            archivo << "    MOV BX, 100\n";
+            archivo << "    IDIV BX\n";
+        }
+
+        archivo << "    MOV " << destino << ", AX\n";
+    }
+
+
+    else if (t.operacion == "DIV") {
+
+        archivo << "    MOV AX, " << op1 << endl;
+
+        if (t.tipo1 == "entero" && t.tipo2 == "decimal") {
+
+            archivo << "    MOV BX, 10000\n";
+            archivo << "    IMUL BX\n";
+        }
+        else if (t.tipo1 == t.tipo2) {
+
+            archivo << "    MOV BX, 100\n";
+            archivo << "    IMUL BX\n";
+        }
+        else {
+
+            archivo << "    CWD\n";
+        }
+
+        archivo << "    MOV BX, " << op2 << endl;
+
+        archivo << "    IDIV BX\n";
+
+        archivo << "    MOV " << destino << ", AX\n";
+    }
+
+
+    else if (t.operacion == "NEG") {
+
+        archivo << "    MOV AX, " << op1 << endl;
+
+        archivo << "    NEG AX\n";
+
+        archivo << "    MOV " << destino << ", AX\n";
+    }
+
+
+    else if (t.operacion == "MOV") {
+
+        archivo << "    MOV AX, " << op2 << endl;
+
+        if (t.tipo1 == "decimal" && t.tipo2 == "entero") {
+
+            archivo << "    MOV BX, 100\n";
+            archivo << "    IMUL BX\n";
+        }
+
+        archivo << "    MOV " << op1 << ", AX\n";
+    }
+}
+
+
+
+string operandoAsm(string operando, string tipo, Simbolo simbolos[], int numSimbolos, Temporal temporales[], int numTemporales) {
+
+    int pos = buscarSimbolo(simbolos, numSimbolos, operando);
+
+    if (pos != -1) {
+
+        return "[VAR_" + to_string(pos) + "]";
+    }
+
+    for (int i = 0; i < numTemporales; i++) {
+
+        if (temporales[i].nombre == operando && temporales[i].operacion != "MOV") {
+
+            return "[TMP_" + to_string(i) + "]";
+        }
+    }
+
+    return convertirNumero(operando, tipo);
+}
+
+
+
+
+string convertirNumero(string valor, string tipo) {
+
+    if (tipo == "decimal") {
+
+        return to_string((int)round(stod(valor) * 100));
+    }
+
+    return to_string(stoi(valor));
+}
+
+
+
+
+void cargarDecimal32(ofstream &archivo, string operando, string tipo) {
+
+    archivo << "    MOV AX, " << operando << endl;
+
+    if (tipo == "entero") {
+
+        archivo << "    MOV BX, 100\n";
+        archivo << "    IMUL BX\n";
+    }
+    else {
+
+        archivo << "    CWD\n";
+    }
+}
+
+
+
+
+void escribirRutinasImpresion(ofstream &archivo) {
+
+    archivo << "\nIMPRIMIR_NUMERO:\n";
+
+    archivo << "    MOV BX, 10\n";
+    archivo << "    XOR CX, CX\n";
+
+    archivo << "SEPARAR_DIGITOS:\n";
+
+    archivo << "    XOR DX, DX\n";
+    archivo << "    DIV BX\n";
+    archivo << "    PUSH DX\n";
+    archivo << "    INC CX\n";
+
+    archivo << "    CMP AX, 0\n";
+    archivo << "    JNE SEPARAR_DIGITOS\n";
+
+    archivo << "MOSTRAR_DIGITOS:\n";
+
+    archivo << "    POP DX\n";
+    archivo << "    ADD DL, 30H\n";
+    archivo << "    MOV AH, 02H\n";
+    archivo << "    INT 21H\n";
+
+    archivo << "    LOOP MOSTRAR_DIGITOS\n";
+    archivo << "    RET\n";
+
+
+    archivo << "\nIMPRIMIR_SIGNO:\n";
+
+    archivo << "    CMP AX, 0\n";
+    archivo << "    JGE SIGNO_FIN\n";
+
+    archivo << "    NEG AX\n";
+    archivo << "    PUSH AX\n";
+
+    archivo << "    MOV DL, '-'\n";
+    archivo << "    MOV AH, 02H\n";
+    archivo << "    INT 21H\n";
+
+    archivo << "    POP AX\n";
+
+    archivo << "SIGNO_FIN:\n";
+    archivo << "    RET\n";
+
+
+    archivo << "\nIMPRIMIR_ENTERO:\n";
+
+    archivo << "    CALL IMPRIMIR_SIGNO\n";
+    archivo << "    CALL IMPRIMIR_NUMERO\n";
+
+    archivo << "    RET\n";
+
+
+    archivo << "\nIMPRIMIR_DECIMAL:\n";
+
+    archivo << "    CALL IMPRIMIR_SIGNO\n";
+
+    archivo << "    MOV BX, 100\n";
+    archivo << "    XOR DX, DX\n";
+    archivo << "    DIV BX\n";
+
+    archivo << "    PUSH DX\n";
+
+    archivo << "    CALL IMPRIMIR_NUMERO\n";
+
+    archivo << "    MOV DL, '.'\n";
+    archivo << "    MOV AH, 02H\n";
+    archivo << "    INT 21H\n";
+
+    archivo << "    POP AX\n";
+
+    archivo << "    CMP AX, 10\n";
+    archivo << "    JAE MOSTRAR_DECIMALES\n";
+
+    archivo << "    PUSH AX\n";
+
+    archivo << "    MOV DL, '0'\n";
+    archivo << "    MOV AH, 02H\n";
+    archivo << "    INT 21H\n";
+
+    archivo << "    POP AX\n";
+
+    archivo << "MOSTRAR_DECIMALES:\n";
+
+    archivo << "    CALL IMPRIMIR_NUMERO\n";
+
+    archivo << "    RET\n";
+}
+
+
+
+
+void declararVariablesAsm(ofstream &archivo, Simbolo simbolos[], int numSimbolos, Temporal temporales[], int numTemporales) {
+
+    archivo << "\n; VARIABLES\n";
+
+    for (int i = 0; i < numSimbolos; i++) {
+
+        string valor = "0";
+
+        if (simbolos[i].inicializado) {
+
+            valor = convertirNumero(simbolos[i].valor, simbolos[i].tipo);
+        }
+
+        archivo << "VAR_" << i << " DW " << valor << " ; " << simbolos[i].identificador << endl;
+    }
+
+    archivo << "\n; TEMPORALES\n";
+
+    for (int i = 0; i < numTemporales; i++) {
+
+        if (temporales[i].operacion != "MOV") {
+
+            archivo << "TMP_" << i << " DW 0\n";
+        }
+    }
+
+    archivo << "\nRESULTADO_FINAL DW 0\n";
+}
