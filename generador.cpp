@@ -2,119 +2,86 @@
 #include <cmath>
 
 bool generarEnsamblador(Simbolo simbolos[], int numSimbolos, Temporal temporales[], int numTemporales, string resultado, string tipoResultado) {
-
+    //En caso de que el resultado sea igual a un empty (nada, nulo, vacio) regresa un false.
     if (resultado.empty()) {
-
         return false;
     }
-
     ofstream archivo("salida.txt");
-
     if (!archivo) {
-
         cout << "Error al crear salida.txt\n";
-
         return false;
     }
-
-    archivo << "ORG 100H\n\n";
-    archivo << "PUSH CS\n";
-    archivo << "POP DS\n";
+//-------------------------------SE DECIDE ESTRUCTURAR EL CODIGO PARA EMU8086 EN UN FORMATO "EMPTY" EL CUAL ES NECESARIO DECLARAR ORG-----------------"
+    //En comparacion de usar el EXE TEMPLETE que ya viene de cajon toda la estructura 
+    archivo << "ORG 100H\n\n";    //el código se cargará en la memoria en el desplazamiento (offset) 100h (256 bytes).
+    archivo << "PUSH CS\n";       //Decrementa el registro SP en 2 y almacena el valor de la fuente (registro, segmento o memoria) en la dirección SS:SP.
+    archivo << "POP DS\n";        //Lee el valor de la dirección SS:SP, lo transfiere al destino (debe ser un registro o memoria) y luego incrementa el registro SP en 2.
 
     for (int i = 0; i < numTemporales; i++) {
-
         traducirTemporal(archivo, simbolos, numSimbolos, temporales, numTemporales, i);
     }
-
+//----------------------------COMENZAMOS A REALIZAR EL GENERADOR DEL ARCHIVO .TXT PARA EL EMU8086----------------------------------------------
     string valor = operandoAsm(resultado, tipoResultado, simbolos, numSimbolos, temporales, numTemporales);
 
     archivo << "\n; RESULTADO FINAL\n";
-
     archivo << "    MOV AX, " << valor << endl;
     archivo << "    MOV [RESULTADO_FINAL], AX\n";
-
-    archivo << "    MOV AH, 09H\n";
-    archivo << "    MOV DX, OFFSET MSG_RESULTADO\n";
-    archivo << "    INT 21H\n";
-
-    archivo << "    MOV AX, [RESULTADO_FINAL]\n";
-
+    archivo << "    MOV AH, 09H\n";    //Recordemos que mov ah, 09h es para hacer una impresion en pantalla 
+    archivo << "    MOV DX, OFFSET MSG_RESULTADO\n"; //Recordemos que utilizando la plantilla empty, es necesario agregar este tipo de sintaxis
+    archivo << "    INT 21H\n";     //Interrupcion 21h
+    archivo << "    MOV AX, [RESULTADO_FINAL]\n";    //Se transfiere del resultado final al AX
     if (tipoResultado == "entero") {
-
-        archivo << "    CALL IMPRIMIR_ENTERO\n";
+        archivo << "    CALL IMPRIMIR_ENTERO\n"; //SE LLAMA A IMPRIMIR ENTERO
     }
     else {
-
-        archivo << "    CALL IMPRIMIR_DECIMAL\n";
+        archivo << "    CALL IMPRIMIR_DECIMAL\n";    //SE LLAMA A IMPRIMIR DECIMAL 
     }
+    archivo << "    MOV AH, 02H\n";    //MOV AH, 02H es para imprimir un caracter o simbolo
+    archivo << "    MOV DL, 13\n";    //MOV DL, 13 imprimira el 13 pero es necesario moverlo al dl para que sea detectado
+    archivo << "    INT 21H\n";        //INT 21H para salida en pantalla pueh 
 
-    archivo << "    MOV AH, 02H\n";
-    archivo << "    MOV DL, 13\n";
-    archivo << "    INT 21H\n";
-
-    archivo << "    MOV AH, 02H\n";
+    archivo << "    MOV AH, 02H\n";    //POQUITO DE LO MISMO DE ARRIBA.
     archivo << "    MOV DL, 10\n";
     archivo << "    INT 21H\n";
-
+                                        //---  :P-------------------
     archivo << "\nFIN_OK:\n";
 
-    archivo << "    MOV AX, 4C00H\n";
-    archivo << "    INT 21H\n";
+    archivo << "    MOV AX, 4C00H\n";        //MARCA EL FINAL DEL ARCHIVO DEL ARCHIVO EN EMU
+    archivo << "    INT 21H\n";                //INT 21H DE NUEVO
 
-    escribirRutinasImpresion(archivo);
+    escribirRutinasImpresion(archivo);       //*******************
 
-    archivo << "\nMSG_RESULTADO DB 'Resultado: ','$'\n";
+    archivo << "\nMSG_RESULTADO DB 'Resultado: ','$'\n"; //SE DECLARA UNA VARIABLE EN EL ARCHIVO. DB es byte. lo cual 
+                                                         //es perfecto para valor de 8, es decir un nivel alto o bajo de un registro
 
-    declararVariablesAsm(archivo, simbolos, numSimbolos, temporales, numTemporales);
-
+    declararVariablesAsm(archivo, simbolos, numSimbolos, temporales, numTemporales); //************************
     archivo << "\nEND\n";
-
     archivo.close();
-
     return archivo.good();
 }
-
-
-
-
+//declaramos la funcion void traducirTemporal, con sus debidos argumentos
 void traducirTemporal(ofstream &archivo, Simbolo simbolos[], int numSimbolos, Temporal temporales[], int numTemporales, int i) {
-
     Temporal t = temporales[i];
-
     string destino = "[TMP_" + to_string(i) + "]";
-
     string op1 = operandoAsm(t.operando1, t.tipo1, simbolos, numSimbolos, temporales, numTemporales);
-
     string op2 = "";
-
     if (!t.operando2.empty()) {
-
         op2 = operandoAsm(t.operando2, t.tipo2, simbolos, numSimbolos, temporales, numTemporales);
     }
-
-    archivo << "\n; " << t.nombre << " - " << t.operacion << endl;
-
-
+    //********************************************SECCION IMPORTANTE EN CASO DE ERROR*********************************************************
+    archivo<<"\n; "<<t.nombre<<" - "<< t.operacion<< endl;
     if (t.operacion == "ADD" || t.operacion == "SUB") {
-
         if (t.tipo1 == t.tipo2) {
-
             archivo << "    MOV AX, " << op1 << endl;
             archivo << "    MOV BX, " << op2 << endl;
-
             archivo << "    " << t.operacion << " AX, BX\n";
         }
         else {
-
             cargarDecimal32(archivo, op1, t.tipo1);
-
             archivo << "    MOV CX, AX\n";
             archivo << "    MOV SI, DX\n";
-
             cargarDecimal32(archivo, op2, t.tipo2);
-
             if (t.operacion == "ADD") {
-
                 archivo << "    ADD CX, AX\n";
                 archivo << "    ADC SI, DX\n";
             }
