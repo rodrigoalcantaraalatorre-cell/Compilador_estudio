@@ -2,22 +2,21 @@
 
 // registra las variables declaradas, tipo, valor, ubicacion y checa que no duplique
 void construirTablaSimbolos(Token tokens[], Simbolo simbolos[], int &numSimbolos, Error errores[], int &numErrores) {
-
     int pos = 0;
     numSimbolos = 0;
-
     // Reconoce declaraciones: 13 = entero, 14 = decimal.
+    //LAS UNICAS DOS QUE SE NECESITAN: ENTERO Y DECIMAL
+    
     while (tokens[pos].codigo == 13 || tokens[pos].codigo == 14) {
-
         string tipo = tokens[pos].lexema;
         pos++;
 
         // Permite declarar varias variables del mismo tipo.
         // Ejemplo: entero x, y, z;
         while (true) {
-
-            Simbolo s;
-
+            Simbolo s;        //DECLARACION DE SIMBOLO 
+            //recordar que: Simbolo para almacenar un único símbolo o carácter (como 'A', '$', 'ñ'), se utiliza el tipo de dato fundamental char. ⁠
+            //---------------------------------------------------------
             // Llenamos una estructura con los datos de la variable.
             s.identificador = tokens[pos].lexema;
             s.tipo = tipo;
@@ -25,28 +24,21 @@ void construirTablaSimbolos(Token tokens[], Simbolo simbolos[], int &numSimbolos
             s.inicializado = false;
             s.linea = tokens[pos].linea;
             s.columna = tokens[pos].columna;
-
             pos++;
-
+            //---------------------------------------------------------
             // El codigo 8 es "=". Indica que existe un valor inicial.
             if (tokens[pos].codigo == 8) {
-
                 pos++;
-
                 // El codigo 5 permite guardar numeros negativos.
                 if (tokens[pos].codigo == 5) {
-
                     s.valor = "-";
                     pos++;
                 }
-
                 // += concatena el numero con el signo, si existe.
                 s.valor += tokens[pos].lexema;
                 s.inicializado = true;
-
                 pos++;
             }
-
             // Si la busqueda regresa algo distinto de -1,
             // significa que la variable ya fue declarada.
             if (buscarSimbolo(simbolos, numSimbolos, s.identificador) != -1) {
@@ -54,60 +46,41 @@ void construirTablaSimbolos(Token tokens[], Simbolo simbolos[], int &numSimbolos
                 errorSemantico(errores, numErrores, "Variable duplicada: " + s.identificador, s.linea, s.columna);
             }
             else {
-
                 // Guarda la variable en la tabla de simbolos.
                 simbolos[numSimbolos] = s;
                 numSimbolos++;
             }
-
             // El codigo 12 es una coma.
             // Si existe, continuamos con otra variable del mismo tipo.
             if (tokens[pos].codigo == 12) {
-
                 pos++;
             }
             else {
-
                 break;
             }
         }
-
         pos++;
     }
 }
-
-
-
-// BLOQUE 3. BUSCAR SIMBOLO
-
+// ---------------------------------BUSCAR SIMBOLO---------------------------------------
 // Utiliza una busqueda secuencial.
 // Regresa la posicion de la variable dentro del arreglo.
-
 int buscarSimbolo(Simbolo simbolos[], int numSimbolos, string identificador) {
-
     for (int i = 0; i < numSimbolos; i++) {
-
         if (simbolos[i].identificador == identificador) {
-
             return i;
         }
     }
-
     // -1 indica que la variable no existe en la tabla.
     return -1;
 }
-
-
-
-// BLOQUE 4. REGISTRAR ERRORES SEMANTICOS
-
+//---------------------------------------------------------------------------------------
+// ****************************REGISTRO DE ERRORES SEMANTICOS**********************************
 // Almacena los errores en un arreglo de estructuras.
 // No detecta ni imprime errores por si sola, solamente los guarda.
 
 void errorSemantico(Error errores[], int &numErrores, string mensaje, int linea, int columna) {
-
     Error e;
-
     e.tipo = "SEMANTICO";
     e.descripcion = mensaje;
     e.linea = linea;
@@ -121,23 +94,18 @@ void errorSemantico(Error errores[], int &numErrores, string mensaje, int linea,
 
 
 
-// BLOQUE 5. INICIAR EL ANALISIS SEMANTICO
+// ---------------------------------INICIAR EL ANALISIS SEMANTICO---------------------------------------------------------------------
 
 // Dirige el analisis en dos partes:
 // 1. Validar las declaraciones.
 // 2. Analizar el arbol sintactico desde su raiz.
 
 string analizarSemantico(Nodo nodos[], int numNodos, Simbolo simbolos[], int numSimbolos, Error errores[], int &numErrores, int raiz) {
-
     validarDeclaraciones(simbolos, numSimbolos, errores, numErrores);
-
     // Regresa el tipo de dato resultante al main.
     return analizarNodo(nodos, numNodos, simbolos, numSimbolos, errores, numErrores, raiz);
 }
-
-
-
-// BLOQUE 6. VALIDAR DECLARACIONES
+// *************************************VALIDAR DECLARACIONES******************************************************
 
 // Comprueba la compatibilidad entre el tipo de una variable
 // y su valor inicial, ademas de verificar su rango.
